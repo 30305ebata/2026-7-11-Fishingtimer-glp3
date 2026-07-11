@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>Ocean Study Aquarium</title>
+
+<style>
+body{
+  margin:0;
+  font-family:sans-serif;
+  background:#061a2a;
+  color:white;
+}
+
+/* ───────── タブ ───────── */
+nav{
+  display:flex;
+  background:rgba(0,160,255,0.18);
+}
+
+.tab{
+  flex:1;
+  padding:14px;
+  text-align:center;
+  cursor:pointer;
+  opacity:0.6;
+}
+
+.tab.active{
+  opacity:1;
+  text-shadow:0 0 10px #00eaff;
+}
+
+.page{display:none;padding:20px;}
+.page.active{display:block;}
+
+/* ───────── タイマー ───────── */
+#time{
+  font-size:80px;
+  text-align:center;
+  margin:30px 0;
+  background:linear-gradient(135deg,#7ee8fa,#fff);
+  border-radius:20px;
+  padding:20px;
+  color:#003b4d;
+}
+
+/* ───────── ボタン ───────── */
+button{
+  width:100%;
+  padding:14px;
+  font-size:16px;
+  border-radius:10px;
+  margin-top:8px;
+}
+
+/* ───────── 水槽 ───────── */
+#aquarium{
+  position:relative;
+  height:420px;
+  overflow:hidden;
+  border-radius:12px;
+  background:linear-gradient(#02131c,#063a4a);
+}
+
+/* ───────── 魚（本体） ───────── */
+.fish{
+  position:absolute;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  will-change:transform;
+}
+
+/* body */
+.body{
+  position:absolute;
+  border-radius:60% 40% 60% 40%;
+}
+
+/* tail */
+.tail{
+  position:absolute;
+  right:-14px;
+  width:0;
+  height:0;
+  border-top:8px solid transparent;
+  border-bottom:8px solid transparent;
+  border-left:14px solid;
+}
+
+/* fin */
+.fin{
+  position:absolute;
+  top:-10px;
+  left:20px;
+  width:10px;
+  height:10px;
+  background:rgba(255,255,255,0.5);
+  clip-path:polygon(50% 0%,0% 100%,100% 100%);
+}
+
+/* eye */
+.eye{
+  position:absolute;
+  left:12px;
+  top:10px;
+  width:5px;
+  height:5px;
+  background:white;
+  border-radius:50%;
+}
+
+/* ───────── GETポップ ───────── */
+#getPopup{
+  position:fixed;
+  top:50%;
+  left:50%;
+  transform:translate(-50%,-50%);
+  font-size:30px;
+  background:rgba(0,0,0,0.6);
+  padding:20px;
+  border-radius:12px;
+  display:none;
+}
+
+/* ───────── 図鑑 ───────── */
+#dex{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:10px;
+}
+
+.card{
+  background:rgba(255,255,255,0.06);
+  padding:10px;
+  border-radius:10px;
+  text-align:center;
+  opacity:0.4;
+}
+
+.card.have{
+  opacity:1;
+  box-shadow:0 0 10px #00eaff;
+}
+
+.count{
+  font-size:12px;
+  color:#00eaff;
+}
+</style>
+</head>
+
+<body>
+
+<nav>
+  <div class="tab active" onclick="switchTab(0)">⏱ Timer</div>
+  <div class="tab" onclick="switchTab(1)">🌊 Aquarium</div>
+  <div class="tab" onclick="switchTab(2)">📘 Dex</div>
+</nav>
+
+<!-- TIMER -->
+<div class="page active" id="page0">
+  <div id="time">00:00.000</div>
+  <button onclick="toggle()">Start / Stop</button>
+  <button onclick="resetTimer()">Reset</button>
+</div>
+
+<!-- AQUARIUM -->
+<div class="page" id="page1">
+  <div id="aquarium"></div>
+</div>
+
+<!-- DEX -->
+<div class="page" id="page2">
+  <h2>FISH DEX</h2>
+  <div id="dex"></div>
+</div>
+
+<!-- POPUP -->
+<div id="getPopup"></div>
+
+<script>
+
+let running=false;
+let startTime=0;
+let elapsed=0;
+
+/* 魚データ（拡張用） */
+const fishList=[
+"マグロ","ペンギン","クジラ","シャチ","鯛",
+"たこ","いか","いわし","アンコウ"
+];
+
+let owned={};
+fishList.forEach(f=>owned[f]=0);
+
+let fishes=[];
+
+/* ───────── 図鑑 ───────── */
+function initDex(){
+  let dex=document.getElementById("dex");
+
+  fishList.forEach(name=>{
+    let div=document.createElement("div");
+    div.className="card";
+    div.id="card_"+name;
+
+    div.innerHTML=`
+      <div>${name}</div>
+      <div class="count">×0</div>
+    `;
+
+    dex.appendChild(div);
+  });
+}
+
+/* ───────── タイマー ───────── */
+function format(ms){
+  let m=Math.floor(ms/60000);
+  let s=Math.floor((ms%60000)/1000);
+  let ms2=ms%1000;
+  return String(m).padStart(2,'0')+":"+String(s).padStart(2,'0')+"."+String(ms2).padStart(3,'0');
+}
+
+function update(){
+  if(!running) return;
+  elapsed=Date.now()-startTime;
+  document.getElementById("time").textContent=format(elapsed);
+  requestAnimationFrame(update);
+}
+
+function toggle(){
+  if(!running){
+    running=true;
+    startTime=Date.now()-elapsed;
+    update();
+  }else{
+    running=false;
+    document.getElementById("modal")?.remove(); //安全
+    showInput();
+  }
+}
+
+function resetTimer(){
+  running=false;
+  elapsed=0;
+  document.getElementById("time").textContent="00:00.000";
+}
+
+/* ───────── 入力UI（Stop時だけ生成） ───────── */
+function showInput(){
+
+  let modal=document.createElement("div");
+  modal.id="modal";
+  modal.style.position="fixed";
+  modal.style.inset="0";
+  modal.style.background="rgba(0,0,0,0.6)";
+  modal.style.display="flex";
+  modal.style.alignItems="center";
+  modal.style.justifyContent="center";
+
+  modal.innerHTML=`
+    <div style="background:#123;padding:20px;border-radius:12px;width:80%;">
+      <p>なにをした？</p>
+      <input id="modalInput" style="width:100%;padding:10px;">
+      <button onclick="addFish()">GET</button>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+}
+
+/* ───────── GET表示 ───────── */
+function showPopup(name){
+  let p=document.getElementById("getPopup");
+  p.textContent="🐟 GET! "+name;
+  p.style.display="block";
+
+  setTimeout(()=>{
+    p.style.display="none";
+  },1500);
+}
+
+/* ───────── 魚生成（パーツエンジン） ───────── */
+function createFish(type,x,y,color){
+
+  let fish=document.createElement("div");
+  fish.className="fish glow";
+
+  let body=document.createElement("div");
+  body.className="body";
+  body.style.width="60px";
+  body.style.height="30px";
+  body.style.background=color;
+
+  let tail=document.createElement("div");
+  tail.className="tail";
+  tail.style.borderLeftColor=color;
+
+  let fin=document.createElement("div");
+  fin.className="fin";
+
+  let eye=document.createElement("div");
+  eye.className="eye";
+
+  fish.appendChild(body);
+  fish.appendChild(tail);
+  fish.appendChild(fin);
+  fish.appendChild(eye);
+
+  fish.style.left=x+"px";
+  fish.style.top=y+"px";
+
+  document.getElementById("aquarium").appendChild(fish);
+
+  fishes.push({
+    el:fish,
+    x:x,
+    y:y,
+    vx:(Math.random()*2+1)*(Math.random()<0.5?-1:1),
+    vy:(Math.random()*1.2-0.6),
+    phase:Math.random()*Math.PI*2
+  });
+}
+
+/* ───────── 魚GET ───────── */
+function addFish(){
+
+  let txt=document.getElementById("modalInput").value;
+  if(!txt) return;
+
+  let type=fishList[Math.floor(Math.random()*fishList.length)];
+
+  owned[type]++;
+  updateDex(type);
+  showPopup(type);
+
+  createFish(type,Math.random()*300,Math.random()*300,randomColor());
+
+  document.getElementById("modal").remove();
+}
+
+/* ───────── 図鑑更新 ───────── */
+function updateDex(type){
+  let card=document.getElementById("card_"+type);
+  card.classList.add("have");
+  card.querySelector(".count").textContent="×"+owned[type];
+}
+
+/* ───────── 色 ───────── */
+function randomColor(){
+  const c=["#4dabf7","#69db7c","#ff6b6b","#ffd43b","#cc5de8"];
+  return c[Math.floor(Math.random()*c.length)];
+}
+
+/* ───────── 魚アニメーション（復活） ───────── */
+function animate(){
+
+  let w=document.getElementById("aquarium").clientWidth;
+  let h=document.getElementById("aquarium").clientHeight;
+
+  fishes.forEach(f=>{
+
+    f.x+=f.vx;
+    f.y+=f.vy;
+
+    if(f.x<0 || f.x>w-60) f.vx*=-1;
+    if(f.y<0 || f.y>h-30) f.vy*=-1;
+
+    f.phase+=0.05;
+
+    let sway=Math.sin(f.phase)*6;
+
+    f.el.style.left=f.x+"px";
+    f.el.style.top=(f.y+sway)+"px";
+
+    f.el.style.transform=
+      `scaleX(${f.vx<0?-1:1}) rotate(${Math.sin(f.phase)*6}deg)`;
+  });
+
+  requestAnimationFrame(animate);
+}
+
+/* ───────── タブ ───────── */
+function switchTab(i){
+  document.querySelectorAll(".tab").forEach((t,idx)=>{
+    t.classList.toggle("active",idx===i);
+  });
+  document.querySelectorAll(".page").forEach((p,idx)=>{
+    p.classList.toggle("active",idx===i);
+  });
+}
+
+/* 初期化 */
+initDex();
+animate();
+
+</script>
+
+</body>
+</html>
